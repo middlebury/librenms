@@ -39,30 +39,32 @@ class AlertPolicy
         }
 
         return $this->hasGlobalPermission($user, 'view', true)
-            && Permissions::canAccessDevice($alert->device_id, $user);
+            && ($user->can('viewAll', \App\Models\Device::class) || Permissions::canAccessDevice($alert->device_id, $user));
     }
 
     public function detail(User $user, Alert $alert): bool
     {
         return $this->hasGlobalPermission($user, 'detail')
-            && Permissions::canAccessDevice($alert->device_id, $user);
+            && ($user->can('viewAll', \App\Models\Device::class) || Permissions::canAccessDevice($alert->device_id, $user));
     }
 
     /**
      * Determine whether the user can update the model.
+     * Without a model, only the global permission is checked.
      */
-    public function update(User $user, Alert $alert): bool
+    public function update(User $user, ?Alert $alert = null): bool
     {
         return $this->hasGlobalPermission($user, 'update')
-            && Permissions::canAccessDevice($alert->device_id, $user);
+            && ($alert === null || $user->can('viewAll', \App\Models\Device::class) || Permissions::canAccessDevice($alert->device_id, $user));
     }
 
     /**
      * Determine whether the user can delete the model.
+     * Without a model, only the global permission is checked.
      */
-    public function delete(User $user, Alert $alert): bool
+    public function delete(User $user, ?Alert $alert = null): bool
     {
         return $this->hasGlobalPermission($user, 'delete')
-            && Permissions::canAccessDevice($alert->device_id, $user);
+            && ($alert === null || $user->can('viewAll', \App\Models\Device::class) || Permissions::canAccessDevice($alert->device_id, $user));
     }
 }

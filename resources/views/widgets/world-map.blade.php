@@ -88,6 +88,7 @@
         const disabled_alerts = {{ Js::from($disabled_alerts) }};
         const map_config = {{ Js::from($map_config) }};
         const group_radius = {{ (int) $group_radius }};
+        const auto_scale = {{ (int) $auto_scale }};
         // --- ADDED !--
         const show_netmap = {{ Js::from($show_netmap ?? \LibreNMS\Config::get('network_map_show_on_worldmap')) }};
         const netmap_source = {{ Js::from($netmap_source ?? \LibreNMS\Config::get('network_map_worldmap_link_type')) }};
@@ -102,7 +103,69 @@
                 dataType: "json",
                 data: { location_valid: 1, disabled: 0, disabled_alerts: disabled_alerts, statuses: status, group: device_group },
                 success: function (data) {
-                    geomap.setDevices(data); // --- UPDATED: marker add/update/remove in geomap-shared.js
+                    var markers = Object.values(data).map((device) => {
+                        var deviceMarker = L.AwesomeMarkers.icon({
+                            icon: device.typeIcon,
+                            markerColor: device.status ? 'green' : (device.maintenance == 1 ? 'blue' : 'red'),
+                            prefix: 'fa',
+                            iconColor: 'white'
+                        });
+
+                        var markerData = {
+                            title: device.sname,
+                            icon: deviceMarker,
+                        };
+
+                        if (device.status) { // up
+                            markerData.zIndexOffset = 0;
+                        } else if (device.maintenance == 1) { // down + maintenance
+                            markerData.zIndexOffset = 10000;
+                        } else { // down
+                            markerData.zIndexOffset = 5000;
+                        }
+
+                        var marker = L.marker(new L.LatLng(device.lat, device.lng), markerData);
+                        marker.bindPopup(`<a href="${device.url}">${device.sname}</a>`);
+                        return marker;
+                    });
+
+                    var map = get_map(map_id);
+                    var isFirstLoad = ! map.markerCluster;
+                    if (isFirstLoad) {
+                        map.markerCluster = L.markerClusterGroup({
+                            maxClusterRadius: group_radius,
+                            iconCreateFunction: function (cluster) {
+                                var markers = cluster.getAllChildMarkers();
+                                var color = "green";
+                                var newClass = "Cluster marker-cluster marker-cluster-small leaflet-zoom-animated leaflet-clickable";
+                                for (var i = 0; i < markers.length; i++) {
+                                    if (markers[i].options.icon.options.markerColor == "blue" && color != "red") {
+                                        color = "blue";
+                                    }
+                                    if (markers[i].options.icon.options.markerColor == "red") {
+                                        color = "red";
+                                    }
+                                }
+                                return L.divIcon({
+                                    html: cluster.getChildCount(),
+                                    className: color + newClass,
+                                    iconSize: L.point(40, 40)
+                                });
+                            }
+                        });
+
+                        map.addLayer(map.markerCluster);
+                    }
+
+                    map.markerCluster.clearLayers();
+                    map.markerCluster.addLayers(markers);
+
+                    if (auto_scale && isFirstLoad && markers.length > 0) {
+                        map.fitBounds(map.markerCluster.getBounds(), {
+                            padding: [30, 30],
+                            maxZoom: 12
+                        });
+                    }
                 },
                 error: function(error){
                     toastr.error(error.statusText);

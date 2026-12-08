@@ -26,6 +26,7 @@
 
 namespace App\Models;
 
+use App\Models\Traits\Filterable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -34,8 +35,16 @@ use Illuminate\Support\Facades\Gate;
 
 class CustomMap extends BaseModel
 {
+    use Filterable;
     use HasFactory;
+
     protected $primaryKey = 'custom_map_id';
+    protected array $filterable = [
+        'name',
+        'menu_group',
+        'nodes.device_id',
+        'edges.port_id',
+    ];
     protected $fillable = [
         'name',
         'menu_group',
@@ -55,7 +64,7 @@ class CustomMap extends BaseModel
     ];
 
     /**
-     * @return array{options: 'array', legend_colours: 'array', newnodeconfig: 'array', newedgeconfig: 'array', background_data: 'array'}
+     * @return array<string, string>
      */
     protected function casts(): array
     {
@@ -77,12 +86,28 @@ class CustomMap extends BaseModel
         $config['engine'] = \App\Facades\LibrenmsConfig::get('geoloc.engine');
         $config['api_key'] = \App\Facades\LibrenmsConfig::get('geoloc.api_key');
         $config['tile_url'] = \App\Facades\LibrenmsConfig::get('leaflet.tile_url');
-        $config['image_url'] = route('maps.custom.background', ['map' => $this->custom_map_id]) . '?version=' . ($config['version'] ?? 0);
+        $config['image_url'] = route('maps.custom.background', ['map' => $this->custom_map_id, 'version' => $config['version'] ?? 0]);
 
         return $config;
     }
 
-    public function scopeHasAccess(Builder $query, User $user): Builder
+    /**
+     * Get legend config intended to be passed to javascript
+     */
+    public function getLegendConfig(): array
+    {
+        return [
+            'x' => $this->legend_x,
+            'y' => $this->legend_y,
+            'steps' => $this->legend_steps,
+            'hide_invalid' => (bool) $this->legend_hide_invalid,
+            'hide_overspeed' => (bool) $this->legend_hide_overspeed,
+            'font_size' => $this->legend_font_size,
+            'colours' => $this->legend_colours,
+        ];
+    }
+
+    protected function scopeHasAccess(Builder $query, User $user): Builder
     {
         if (Gate::allows('viewAll', CustomMap::class)) {
             return $query;

@@ -99,6 +99,7 @@ class CiHelper
             $this->snmpsim = new Snmpsim('127.1.6.2', 1162);
             $this->snmpsim->setupVenv();
             $this->snmpsim->start();
+            $this->snmpsim->waitForStartup();
         }
 
         $this->unitEnv['SNMPSIM'] = '127.1.6.2:1162';
@@ -183,7 +184,8 @@ class CiHelper
      */
     public function checkUnit(): int
     {
-        $phpunit_cmd = [$this->checkPhpExec('phpunit'), '--colors=always', '--fail-on-all-issues', '--testdox'];
+        $phpunit_cmd = [$this->checkPhpExec('phpunit'), '--colors=always', '--fail-on-all-issues'];
+        $phpunit_cmd[] = $this->flags['ci'] ? '--display-all-issues' : '--testdox';
 
         if ($this->flags['fail-fast']) {
             $phpunit_cmd[] = '--stop-on-defect';
@@ -205,7 +207,7 @@ class CiHelper
             $filter = implode('|', $this->os);
             // include tests that don't have data providers and only data sets that match
             array_push($phpunit_cmd, '--group', 'os');
-            if ($this->flags['os-modules-only']) {
+            if ($this->flags['unit_modules'] || $this->flags['os-modules-only']) {
                 array_push($phpunit_cmd, '--filter', "/::testOS with data set \"($filter)/");
             } else {
                 if ($this->flags['ci']) {
@@ -227,23 +229,21 @@ class CiHelper
             if ($this->flags['os-modules-only']) {
                 array_push($phpunit_cmd, '--filter', '/::testOS /');
             }
-            $phpunit_cmd[] = 'tests/OSModulesTest.php';
+            $phpunit_cmd[] = 'tests/Feature/OSModulesTest.php';
         }
 
         return $this->execute('unit', $phpunit_cmd, false, $this->unitEnv);
     }
 
     /**
-     * Runs phpcs --standard=PSR2 against the code base
+     * Runs Pint against the code base
      *
      * @return int the return value from phpcs (0 = success)
      */
     public function checkStyle(): int
     {
         $cs_cmd = [
-            $this->checkPhpExec('php-cs-fixer'),
-            '--config=.php-cs-fixer.php',
-            'fix',
+            $this->checkPhpExec('pint'),
             '-v',
         ];
 
@@ -408,9 +408,10 @@ class CiHelper
         $space = strrpos($name, ' ');
         $type = substr($name, $space ? $space + 1 : 0);
         $quiet = ($this->flags['ci'] && isset($this->ciDefaults['quiet'][$type])) ? $this->ciDefaults['quiet'][$type] : $this->flags['quiet'];
+        $streamOutput = ! ($silence || $quiet);
 
         $proc->setTimeout(7200)->setIdleTimeout(3600);
-        if (! ($silence || $quiet)) {
+        if ($streamOutput) {
             echo PHP_EOL;
 
             // Run the process synchronously with a callback to handle output
@@ -430,8 +431,10 @@ class CiHelper
             if (! $silence) {
                 echo "failed ($duration)\n";
             }
-            echo $proc->getOutput() . PHP_EOL;
-            echo $proc->getErrorOutput() . PHP_EOL;
+            if (! $streamOutput) {
+                echo $proc->getOutput() . PHP_EOL;
+                echo $proc->getErrorOutput() . PHP_EOL;
+            }
         } elseif (! $silence) {
             echo "success ($duration)\n";
         }
@@ -459,7 +462,7 @@ class CiHelper
         $this->flags['full'] = empty($changed_files); // don't disable full if already set
         $files = $changed_files ? explode(' ', $changed_files) : [];
 
-        $this->changed = (new FileCategorizer($files))->categorize();
+        $this->changed = new FileCategorizer($files)->categorize();
         $this->parseChangedFiles();
     }
 
@@ -509,8 +512,9 @@ class CiHelper
 
         echo "Running composer install to install developer dependencies.\n";
         passthru(base_path('scripts/composer_wrapper.php') . ' install');
+        clearstatcache(true, $path);
 
-        if (is_executable($path)) { // @phpstan-ignore if.alwaysFalse (passthru may install the executable)
+        if (is_executable($path)) {
             return $path;
         }
 
@@ -544,8 +548,9 @@ class CiHelper
 
         echo "Running pip3 install to install developer dependencies.\n";
         passthru("pip3 install --user $exec"); // probably wrong in other cases...
+        clearstatcache(true, $path);
 
-        if (is_executable($path)) { // @phpstan-ignore if.alwaysFalse (passthru may install the executable)
+        if (is_executable($path)) {
             return $path;
         }
 
