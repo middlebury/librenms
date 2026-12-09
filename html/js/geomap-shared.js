@@ -527,6 +527,7 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
             syncOsFilter(devices);
             applyOsFilter(); // adds new markers / shows or hides existing ones per the OS filter
             markerCluster.refreshClusters();
+            renderGeoLinks();
         }
 
         // ~~ Filter bar (bottom-left): link speed filter, OS filter to its right ~~
@@ -599,6 +600,7 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
             }
             if (apply) {
                 applyOsFilter();
+                renderGeoLinks();
             }
         }
 
@@ -716,11 +718,17 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
         }
 
         // ~~ Geographic links ~~
+        function isDeviceVisible(device_id) {
+            const marker = deviceMarkers[device_id];
+            return !marker || osVisible[marker.deviceData.os_text] !== false;
+        }
 
         function getVisibleMembers(link) {
             const members = Array.isArray(link.members) && link.members.length ? link.members : [link];
             return members
-                .filter(m => speedVisible[getSpeedBucket(m.speed)])
+                .filter(m => speedVisible[getSpeedBucket(m.speed)]
+                    && isDeviceVisible(m.local_device_id)   // both end devices' OS must be visible
+                    && isDeviceVisible(m.remote_device_id))
                 .sort(compareLinkMembers);
         }
 
@@ -971,22 +979,20 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
             });
 
             syncFilterControl();
-
-            // Filters are hidden below 900px: don't leave links or devices hidden with no way to restore them
-            smallScreenQuery = window.matchMedia(SMALL_SCREEN_QUERY);
-            onSmallScreenChange = function () {
-                if (!smallScreenQuery.matches) {
-                    return;
-                }
-                if (opts.geoLinks) {
-                    LINK_SPEED_BUCKETS.forEach(({ key }) => setSpeedVisible(key, true, false));
-                    renderGeoLinks();
-                }
-                OS_FILTERS.forEach(({ os }) => setOsVisible(os, true, false));
-                applyOsFilter();
-            };
-            smallScreenQuery.addEventListener('change', onSmallScreenChange);
         }
+
+        // Filters are hidden below 900px: don't leave links or devices hidden with no way to restore them
+        smallScreenQuery = window.matchMedia(SMALL_SCREEN_QUERY);
+        onSmallScreenChange = function () {
+            if (!smallScreenQuery.matches) {
+                return;
+            }
+            LINK_SPEED_BUCKETS.forEach(({ key }) => setSpeedVisible(key, true, false));
+            OS_FILTERS.forEach(({ os }) => setOsVisible(os, true, false));
+            applyOsFilter();
+            renderGeoLinks(); // returns early when geoLinks is off
+        };
+        smallScreenQuery.addEventListener('change', onSmallScreenChange);
 
         // Call before the map is destroyed (widget removal)
         function destroy() {
