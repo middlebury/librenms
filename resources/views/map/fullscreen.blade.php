@@ -49,7 +49,6 @@ html, body, #fullscreen-map {
 <script src="js/leaflet.markercluster.js"></script>
 <script src="js/leaflet.awesome-markers.min.js"></script>
 <script src="js/geomap-shared.js"></script>{{-- --- ADDED --}}
-@endif
 
 @endsection
 

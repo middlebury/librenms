@@ -94,6 +94,7 @@
         const netmap_source = {{ Js::from($netmap_source ?? \LibreNMS\Config::get('network_map_worldmap_link_type')) }};
         const enableGeoLinks = Boolean(show_netmap) && String(netmap_source).trim().toLowerCase() === 'xdp';
         let geomap = null; // created once Leaflet and geomap-shared.js have loaded (see loadjs callback)
+        let devicesLoaded = false; // upstream auto-scale only fits on the first load
         // !--
 
         function populate_map_markers() {
@@ -103,65 +104,13 @@
                 dataType: "json",
                 data: { location_valid: 1, disabled: 0, disabled_alerts: disabled_alerts, statuses: status, group: device_group },
                 success: function (data) {
-                    var markers = Object.values(data).map((device) => {
-                        var deviceMarker = L.AwesomeMarkers.icon({
-                            icon: device.typeIcon,
-                            markerColor: device.status ? 'green' : (device.maintenance == 1 ? 'blue' : 'red'),
-                            prefix: 'fa',
-                            iconColor: 'white'
-                        });
+                    geomap.setDevices(data); // --- UPDATED: marker add/update/remove in geomap-shared.js
 
-                        var markerData = {
-                            title: device.sname,
-                            icon: deviceMarker,
-                        };
-
-                        if (device.status) { // up
-                            markerData.zIndexOffset = 0;
-                        } else if (device.maintenance == 1) { // down + maintenance
-                            markerData.zIndexOffset = 10000;
-                        } else { // down
-                            markerData.zIndexOffset = 5000;
-                        }
-
-                        var marker = L.marker(new L.LatLng(device.lat, device.lng), markerData);
-                        marker.bindPopup(`<a href="${device.url}">${device.sname}</a>`);
-                        return marker;
-                    });
-
-                    var map = get_map(map_id);
-                    var isFirstLoad = ! map.markerCluster;
-                    if (isFirstLoad) {
-                        map.markerCluster = L.markerClusterGroup({
-                            maxClusterRadius: group_radius,
-                            iconCreateFunction: function (cluster) {
-                                var markers = cluster.getAllChildMarkers();
-                                var color = "green";
-                                var newClass = "Cluster marker-cluster marker-cluster-small leaflet-zoom-animated leaflet-clickable";
-                                for (var i = 0; i < markers.length; i++) {
-                                    if (markers[i].options.icon.options.markerColor == "blue" && color != "red") {
-                                        color = "blue";
-                                    }
-                                    if (markers[i].options.icon.options.markerColor == "red") {
-                                        color = "red";
-                                    }
-                                }
-                                return L.divIcon({
-                                    html: cluster.getChildCount(),
-                                    className: color + newClass,
-                                    iconSize: L.point(40, 40)
-                                });
-                            }
-                        });
-
-                        map.addLayer(map.markerCluster);
-                    }
-
-                    map.markerCluster.clearLayers();
-                    map.markerCluster.addLayers(markers);
-
-                    if (auto_scale && isFirstLoad && markers.length > 0) {
-                        map.fitBounds(map.markerCluster.getBounds(), {
+                    // --- ADDED: upstream 26.11 auto-scale, applied to the geomap cluster
+                    const isFirstLoad = !devicesLoaded;
+                    devicesLoaded = true;
+                    if (auto_scale && isFirstLoad && geomap.markerCluster.getLayers().length > 0) {
+                        get_map(map_id).fitBounds(geomap.markerCluster.getBounds(), {
                             padding: [30, 30],
                             maxZoom: 12
                         });
