@@ -116,6 +116,11 @@
   font-size: 12px !important;
   font-weight: normal !important;
 }
+/* Link popup: up/down state under the title */
+{{ $scope }} .leaflet-popup.link-style .link-popup__status {
+  text-align: center;
+  font-size: 12px;
+}
 
 /* Device marker graph grid */
 {{ $scope }} .leaflet-popup.marker-style .device-popup__graphs {

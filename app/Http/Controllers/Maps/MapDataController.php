@@ -774,7 +774,8 @@ class MapDataController extends Controller
             $members = $location->map(function (Link $l) {
                 $speed = $this->effectivePortSpeed($l->port);
                 $localUp = ($l->port?->ifOperStatus ?? IfOperStatus::Down) === IfOperStatus::Up;
-                $remoteUp = ($l->remotePort?->ifOperStatus ?? IfOperStatus::Down) === IfOperStatus::Up;
+                $remotePort = $l->remotePort && ! $l->remotePort->deleted ? $l->remotePort : null;
+                $remoteUp = $remotePort === null || $remotePort->ifOperStatus === IfOperStatus::Up;
                 $linkActive = (bool) ($l->active ?? true);
                 $up = $linkActive && $localUp && $remoteUp;
 
