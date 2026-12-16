@@ -354,6 +354,7 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
         const full = variant === 'full';
         const members = view.members;
         const primary = members[0];
+        const status = `<div class="link-popup__status">${formatStatus(primary.up)}</div>`;
 
         const portGraph = (device_id, port_id) => {
             const img = `<img class="graph-image" src="${escapeHtml(createGraphURL(null, port_id, 'port_bits', '-1d', 'yes'))}">`;
@@ -369,7 +370,7 @@ window.LnmsGeoMap = window.LnmsGeoMap || (function () {
             graph = `<br>${portGraph(primary.remote_device_id, primary.remote_port_id)}`;
         }
 
-        const html = `<div style="font-size:18px;text-align:center;">${createLinkTitle(primary, full, view)}${graph}</div>`;
+        const html = `<div style="font-size:18px;text-align:center;">${createLinkTitle(primary, full, view)}${status}${graph}</div>`;
 
         if (members.length <= 1) {
             return html;
